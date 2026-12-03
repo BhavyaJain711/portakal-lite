@@ -32,6 +32,24 @@ export const TSC_DOT_FONTS: Record<Exclude<TSCTextFont, "0">, { w: number; h: nu
 /** Text alignment */
 export type Alignment = "left" | "center" | "right";
 
+/**
+ * How a barcode/QR element is emitted:
+ *  - "native": use the printer's built-in encoder command (ESC/POS `GS k` /
+ *    `GS ( k`, TSC `BARCODE`/`QRCODE`, ZPL `^BC`/`^BQ`). Smallest output, but
+ *    firmware support varies.
+ *  - "raster": encode on the host and send as a bitmap (`GS v 0` / `BITMAP` /
+ *    `^GFA`). Larger, but prints identically on every printer.
+ * Defaults to "native".
+ */
+export type BarcodeRender = "native" | "raster";
+
+/**
+ * How ESC/POS positions elements:
+ *  - "flow": standard mode, line by line (receipts).
+ *  - "page": page mode, absolute x/y inside a print area (labels).
+ */
+export type ESCPOSLayout = "flow" | "page";
+
 /** Dithering algorithm for image processing */
 export type DitherAlgorithm = "threshold" | "floyd-steinberg" | "atkinson" | "ordered";
 
@@ -91,6 +109,33 @@ export interface LabelConfig {
    * TSC line ending: `"\n"` (default) or `"\r\n"` for printers that need CRLF.
    */
   lineEnding?: "\n" | "\r\n";
+  /**
+   * ESC/POS only: built-in font to select with `ESC M`.
+   *  - "A" (default): 12×24 dots — the standard cell.
+   *  - "B": 9×17 dots — finer, so small cells waste less height.
+   *
+   * Standard ESC/POS has no scalable font; `GS !` can only magnify a fixed
+   * cell by a whole number, so a smaller cell gives finer sizing granularity.
+   * The template compiler sets this per element from the element's TSC `font`
+   * (see `escposFontForTsc`), and sizes text against the same cell.
+   */
+  escposFont?: "A" | "B";
+  /**
+   * ESC/POS only: printable characters per line (Font A). Drives receipt
+   * separators and preview width. Defaults from the paper width — 32 chars for
+   * 58 mm, 48 for 80 mm.
+   */
+  charsPerLine?: number;
+  /**
+   * ESC/POS only: how the label is laid out.
+   *  - "flow" (default): standard mode, one element per line. Text flows down
+   *    the paper — the natural form for receipts.
+   *  - "page": page mode (`ESC L`). Elements are placed at their absolute
+   *    `x`/`y` inside a print area and flushed with `ESC FF`, so text, images
+   *    and symbols can sit side by side (logo left, text right) and an
+   *    absolute label layout is honoured. Requires `height`.
+   */
+  layout?: ESCPOSLayout;
 }
 
 /** Text element options */
@@ -122,6 +167,13 @@ export interface TextOptions {
   reverse?: boolean;
   /** Alignment */
   align?: Alignment;
+  /**
+   * ESC/POS only: built-in font to select for this element (`ESC M`).
+   * "A" = 12×24, "B" = 9×17. When omitted the label's `escposFont` applies.
+   * The template compiler fills this in from the element's TSC `font` so a
+   * template's font survives to a receipt printer.
+   */
+  escposFont?: "A" | "B";
   /** Max width for word-wrap (in dots) */
   maxWidth?: number;
   /** Max height for word-wrap/clipping (in dots) — TSC BLOCK height (default: maxWidth) */
@@ -256,6 +308,8 @@ export interface BarcodeOptions {
   readable?: boolean;
   /** Human-readable font size (TSC 1-10, ZPL 0-5; default: 2) */
   fontSize?: number;
+  /** Emit the printer's native command or a raster image (default "native"). */
+  render?: BarcodeRender;
   /** etiket encoding passthrough */
   code128Charset?: "auto" | "A" | "B" | "C";
   msiCheckDigit?: "mod10" | "mod11" | "mod1010" | "mod1110" | "none";
@@ -286,6 +340,8 @@ export interface QrCodeOptions {
   gs1?: boolean;
   /** Show human-readable text below the symbol */
   showText?: boolean;
+  /** Emit the printer's native command or a raster image (default "native"). */
+  render?: BarcodeRender;
 }
 
 /** 2D barcode element options (etiket raster path). */
@@ -344,6 +400,8 @@ export interface ResolvedLabel {
    * estimates (preview centering), from config.
    */
   charWidthFactor: number;
+  /** ESC/POS built-in font selected via `ESC M` (default "A", 12×24). */
+  escposFont?: "A" | "B";
   /** Gap in dots (optional, emitted only if defined) */
   gapDots?: number;
   /** Print margin in dots */
@@ -366,6 +424,10 @@ export interface ResolvedLabel {
   copies?: number;
   /** TSC line ending (default `"\n"`, or `"\r\n"` for CRLF printers) */
   lineEnding: "\n" | "\r\n";
+  /** ESC/POS printable characters per line (Font A), if configured. */
+  charsPerLine?: number;
+  /** ESC/POS layout mode (default "flow"). */
+  layout?: ESCPOSLayout;
   /** All elements to render */
   elements: LabelElement[];
 }

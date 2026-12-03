@@ -1,7 +1,7 @@
 {
   "name": "portakal-lite",
   "version": "2.1.0",
-  "description": "Standalone TSC/TSPL2 + ZPL II label compiler with SVG preview and receipt layout helpers. Zero dependencies, no transport layer — you get a printer-ready string.",
+  "description": "Standalone TSC/TSPL2 + ZPL II + ESC/POS label and receipt compiler with SVG preview and layout helpers. Zero dependencies, no transport layer — you get printer-ready output.",
   "keywords": [
     "printer",
     "label-printer",
@@ -12,7 +12,10 @@
     "label",
     "receipt",
     "typescript",
-    "zero-dependency"
+    "zero-dependency",
+    "escpos",
+    "receipt-printer",
+    "pos"
   ],
   "license": "MIT",
   "sideEffects": false,

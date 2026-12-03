@@ -1,12 +1,14 @@
 # portakal-lite
 
-A standalone, security-hardened label compiler for **TSC/TSPL2** and **ZPL II** printers, extracted from [portakal](https://github.com/productdevbook/portakal).
+A standalone, security-hardened label compiler for **TSC/TSPL2**, **ZPL II** and **ESC/POS** printers, extracted from [portakal](https://github.com/productdevbook/portakal).
 Integrates [etiket](https://github.com/productdevbook/etiket) package for seamless barcode and qrcode generation for preview svg image.
 
 - Fluent `label()` builder — text, boxes, lines, circles, ellipses, reverse/erase regions, images, raw commands
 - `.barcode()` / `.qrcode()` — 40+ symbologies via [etiket](https://github.com/productdevbook/etiket)
-- `tsc.compile()` / `zpl.compile()` → **printer-ready output** — TSC as a `Uint8Array` (binary bitmap payload), ZPL as a string. No transport, no connection — you send it.
-- `tsc.preview()` / `zpl.preview()` → SVG rendering with per-language font metrics
+- `tsc.compile()` / `zpl.compile()` / `escpos.compile()` → **printer-ready output** — TSC and ESC/POS as a `Uint8Array` (binary payloads), ZPL as a string. No transport, no connection — you send it.
+- `tsc.preview()` / `zpl.preview()` / `escpos.preview()` → SVG rendering with per-language font metrics
+- Native or raster barcodes/QR codes, chosen per element (`render: "native" | "raster"`)
+- ESC/POS code-page encoding (CP437, CP858, CP1252, CP866, CP857) for non-ASCII text
 - Receipt layout helpers: `formatPair`, `formatRow`, `formatTable`, `separator`, `wordWrap`
 - One runtime dependency (`etiket`, itself zero-dep), pure ESM, works in Node, browsers, Deno, Bun
 - Command-injection hardened (see [Security](#security))
@@ -20,16 +22,23 @@ npm install portakal-lite
 ## Quick start
 
 ```ts
-import { label, tsc, zpl } from "portakal-lite";
+import { label, tsc, zpl, escpos } from "portakal-lite";
 
 const myLabel = label({ width: 40, height: 30 }) // mm
   .text("ACME Corp", { x: 10, y: 10, font: "2", size: 2 })
   .box({ x: 5, y: 5, width: 300, height: 200, thickness: 2 })
   .line({ x1: 5, y1: 55, x2: 310, y2: 55 });
 
-const tscCode = tsc.compile(myLabel); // TSC/TSPL2 commands
-const zplCode = zpl.compile(myLabel); // ZPL II commands
-const svg = zpl.preview(myLabel);     // SVG preview
+const tscCode = tsc.compile(myLabel);    // TSC/TSPL2 commands
+const zplCode = zpl.compile(myLabel);    // ZPL II commands
+const svg = zpl.preview(myLabel);        // SVG preview
+
+// Receipt printers: same builder, flowing output
+const receipt = label({ width: 80 })
+  .text("ACME STORE", { align: "center", bold: true, size: 2 })
+  .barcode("1234567890")
+  .text("TOTAL: $29.48", { align: "right", bold: true });
+escpos.compile(receipt);                 // Uint8Array of ESC/POS bytes
 ```
 
 ### Fonts
@@ -71,6 +80,114 @@ const zplCode = zpl.compile(myLabel);
 Barcode options: `x`, `y`, `height`, `moduleWidth`, `ratio`, `rotation`, `readable`, `fontSize`, plus etiket encoding passthrough (`code128Charset`, `code39CheckDigit`, `msiCheckDigit`, `codabarStart/Stop`, ...).
 
 QR options: `x`, `y`, `cellSize`, `ecc` (`L`/`M`/`Q`/`H`), `rotation`, `version`, `mode`, `mask`, `eci`, `gs1`.
+
+## ESC/POS (receipt printers)
+
+The same `label()` builder also compiles to **ESC/POS** for receipt printers
+(Epson, Bixolon, Star compatibility mode, Citizen, most 58 mm/80 mm clones).
+
+```ts
+import { label, escpos, formatESCPOSBytes } from "portakal-lite";
+
+const receipt = label({ width: 80, charsPerLine: 48 })
+  .text("ACME STORE", { align: "center", bold: true, size: 2 })
+  .text("123 Market St", { align: "center" })
+  .barcode("1234567890")
+  .qrcode("https://example.com/order/1024")
+  .text("TOTAL: €29.48", { align: "right", bold: true });
+
+const bytes = escpos.compile(receipt); // Uint8Array — send as-is
+formatESCPOSBytes(bytes);              // display form, safe to show in a UI
+const svg = escpos.preview(receipt);   // receipt-style SVG preview
+```
+
+ESC/POS has two placement modes. By default it flows line by line (right for
+receipts); `x`/`y` are ignored except that an `x` on a text element becomes a
+line-relative `ESC $` offset. Set `layout: "page"` to use **page mode**
+(`ESC L`): every element is placed at its absolute `x`/`y` inside a print area
+(`ESC W`, `ESC $`, `GS $`) and flushed with `ESC FF`, so text, images and
+symbols can print side by side (logo left, text right). Page mode requires a
+label `height`.
+
+```ts
+const label80 = label({ width: 80, height: 40, layout: "page" })
+  .image(logo, { x: 0, y: 0 })
+  .text("ACME", { x: 120, y: 8, size: 3 });
+escpos.compile(label80); // page-mode ESC/POS bytes
+```
+
+`align`, `bold`, `underline`, `size` (magnifier 1–8) and `reverse` map to their
+native escape sequences (`xScale` sets the horizontal magnifier independently).
+`box`/`line`/`circle`/`ellipse` are skipped — build receipts and labels from
+text, symbols and images.
+
+`charsPerLine` sets the printable columns (default: 32 for 58 mm, 48 for
+80 mm paper).
+
+### Barcodes and QR codes: native vs raster
+
+Each symbol can be emitted two ways, chosen per element with `render`:
+
+| `render` | Command | Notes |
+|---|---|---|
+| `"native"` (default) | `GS k` (1D) / `GS ( k` (QR) | Smallest output; uses the printer's encoder. Native 1D covers UPC-A/E, EAN-13/8, CODE39, ITF, CODABAR, CODE93, CODE128. |
+| `"raster"` | `GS v 0` | Larger, but prints identically on every ESC/POS printer. |
+
+```ts
+label({ width: 80 })
+  .barcode("1234567890")                          // native GS k, CODE128
+  .qrcode("https://example.com", { render: "raster" }); // raster GS v 0
+```
+
+Anything outside the native set (MSI, GS1, postal, DataMatrix, PDF417, Aztec)
+is always rasterized, so it prints regardless of firmware.
+
+`render` also applies to TSC and ZPL: `render: "raster"` forces a
+`BITMAP`/`^GFA` image instead of the native `BARCODE`/`QRCODE`/`^BC`/`^BQ`.
+
+### Text encoding
+
+ESC/POS text is not UTF-8, so non-ASCII characters are encoded through
+**selectable code pages** (`ESC t`): CP437, CP858 (€), CP1252, CP866
+(Cyrillic) and CP857 (Turkish). The encoder switches pages only when needed and
+substitutes `?` for characters no configured page can represent.
+
+| Export | Purpose |
+|---|---|
+| `escpos.compile(builder)` | ESC/POS `Uint8Array` |
+| `escpos.preview(builder)` | Receipt-style SVG preview |
+| `escpos.previewResolved(resolved)` | Preview from a resolved label |
+| `compileToESCPOS(resolved)` | Lower-level compile from resolved label |
+| `toEscapeString(bytes)` | Lossless `\x1B\x40Hello\n` string — `printf '%b'` reproduces the exact bytes |
+| `fromEscapeString(text)` | Inverse of `toEscapeString` |
+| `formatESCPOSBytes(bytes)` | Readable display form (commands as tokens) |
+| `encodeText` / `encodeTextForPrinter` | Code-page encoding engine |
+| `defaultCharsPerLine(widthMM)` | Columns for a paper width |
+
+### Copying the output as an escaped string
+
+ESC/POS is binary. To move it through a text channel — a clipboard, a log, a
+chat message — use `toEscapeString`. It is **lossless**: every byte becomes a
+`\xHH` escape, so the string reproduces the stream exactly.
+
+```ts
+import { label, escpos, toEscapeString } from "portakal-lite";
+
+const bytes = escpos.compile(label({ width: 80 }).text("Hello from CUPS!"));
+toEscapeString(bytes);
+// '\\x1B\\x40Hello from CUPS!\\x0A'
+```
+
+Then write the bytes back out:
+
+```sh
+printf '%b' '\x1B\x40Hello from CUPS!\x0A' > receipt.bin
+```
+
+`toEscapeString` escapes command bytes as a unit (`\x1B\x40`, not `\x1B@`) and
+leaves only genuine text literal. `fromEscapeString` parses it back, throwing on
+a malformed escape. Note that `formatESCPOSBytes` output (`[init][bold]…`) is a
+display form with payloads elided — never send that to a printer.
 
 ### Sending to a printer
 
@@ -250,7 +367,7 @@ The compilers are hardened against command injection — the most important thin
 
 ## Differences from portakal
 
-`portakal-lite` keeps the label builder, TSC/ZPL compilers, per-language preview, receipt helpers, and adds barcode/QR support backed by etiket plus image dithering via `toMonochromeBitmap()`. It drops the other 7 languages, parsers, `validate()`, cross-compiler, encoding engine, and the transport layer. Behavior of the generated TSC/ZPL commands is identical to portakal's, plus the hardening above.
+`portakal-lite` keeps the label builder, TSC/ZPL compilers and adds an ESC/POS compiler with code-page encoding, per-language preview, receipt helpers, and barcode/QR support backed by etiket plus image dithering via `toMonochromeBitmap()`. It drops the other 6 languages, parsers, `validate()`, cross-compiler and the transport layer. Behavior of the generated TSC/ZPL commands is identical to portakal's, plus the hardening above.
 
 ## License
 

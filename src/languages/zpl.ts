@@ -177,7 +177,7 @@ function compileElement(
       const o = el.options;
       const x = o.x ?? 0;
       const y = o.y ?? 0;
-      if (el.symbology === "code128") {
+      if (el.symbology === "code128" && o.render !== "raster") {
         // ^BY moduleWidth, ratio, height
         const mw = o.moduleWidth ?? 2;
         const ratio = o.ratio ?? 2;
@@ -197,6 +197,10 @@ function compileElement(
       const o = el.options;
       const x = o.x ?? 0;
       const y = o.y ?? 0;
+      if (o.render === "raster") {
+        const bitmap = rasterizeElement(el);
+        return `^FO${x},${y}^GFA,${bitmap.data.length},${bitmap.data.length},${bitmap.bytesPerRow},${bytesToHex(bitmap.data)}^FS`;
+      }
       // ^BQ orientation, model, magnification, errorCorrection
       const rot = zplRotation(o.rotation ?? 0);
       const ecc = o.ecc ?? "H";

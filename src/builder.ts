@@ -190,6 +190,7 @@ export class LabelBuilder {
       fontBase: this.config.fontBase ?? defaultFontBase(dpi),
       font0Mode: this.config.font0Mode ?? "multiplier",
       charWidthFactor: this.config.charWidthFactor ?? 0.5,
+      escposFont: this.config.escposFont,
       gapDots: this.config.gap != null ? toDots(this.config.gap, unit, dpi) : undefined,
       marginDots: typeof this.config.margin === "number" ? toDots(this.config.margin, unit, dpi) : 0,
       marginTopDots: toDots(rawTop, unit, dpi),
@@ -201,6 +202,8 @@ export class LabelBuilder {
       direction: this.config.direction,
       copies: this.config.copies,
       lineEnding: this.config.lineEnding ?? "\n",
+      charsPerLine: this.config.charsPerLine,
+      layout: this.config.layout,
       elements: this.elements,
     };
   }

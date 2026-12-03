@@ -24,8 +24,28 @@ export {
 export type { Column } from "./receipt.js";
 export { compileToTSC } from "./languages/tsc.js";
 export { compileToZPL } from "./languages/zpl.js";
+export {
+  ESCPOS_FONT_CELLS,
+  compileToESCPOS,
+  compileToESCPOSPage,
+  defaultCharsPerLine,
+  escposFontForTsc,
+} from "./languages/escpos.js";
+export type { ESCPOSFont } from "./languages/escpos.js";
+
+export type { ESCPOSLayout } from "./types.js";
 export { tsc } from "./lang/tsc.js";
 export { zpl } from "./lang/zpl.js";
+export { escpos } from "./lang/escpos.js";
+export {
+  CODE_PAGES,
+  encodeText,
+  encodeTextForPrinter,
+  isASCII,
+  canEncode,
+} from "./encoding.js";
+export type { CodePage, EncodedSegment } from "./encoding.js";
+export { formatESCPOSBytes, toEscapeString, fromEscapeString } from "./escposText.js";
 export {
   PRINTER_PROFILES,
   getProfile,
@@ -42,6 +62,7 @@ export type {
 export type {
   Alignment,
   BarcodeOptions,
+  BarcodeRender,
   BarcodeSymbology,
   BoxOptions,
   CircleOptions,

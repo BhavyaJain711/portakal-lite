@@ -225,6 +225,7 @@ function extractBarcodeOpts(options: BarcodeOptions): BarcodeOpts {
     rotation,
     readable: _readable,
     fontSize: _fontSize,
+    render: _render,
     ...encodeOpts
   } = options;
   void _x;
@@ -232,6 +233,7 @@ function extractBarcodeOpts(options: BarcodeOptions): BarcodeOpts {
   void _ratio;
   void _readable;
   void _fontSize;
+  void _render;
   return { encodeOpts, moduleWidth: moduleWidth as number | undefined, height: height as number | undefined, rotation: rotation as number | undefined };
 }
 

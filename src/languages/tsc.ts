@@ -186,7 +186,7 @@ function compileElement(
       const o = el.options;
       const x = o.x ?? 0;
       const y = o.y ?? 0;
-      if (el.symbology === "code128") {
+      if (el.symbology === "code128" && o.render !== "raster") {
         // TSC BARCODE: x,y,"type",height,readable,rotation,narrow,wide,"content"
         const height = o.height ?? 80;
         const readable = o.readable === false ? 0 : 1;
@@ -195,7 +195,7 @@ function compileElement(
         const wide = narrow * (o.ratio ?? 2);
         return { kind: "text", command: `BARCODE ${x},${y},"128",${height},${readable},${rotation},${narrow},${wide},"${sanitizeTSCString(el.content)}"` };
       }
-      // Non-native 1D → rasterize and emit as BITMAP
+      // Non-native 1D (or render:"raster") → rasterize and emit as BITMAP
       const bitmap = rasterizeElement(el);
       return bitmapElement(x, y, bitmap);
     }
@@ -204,6 +204,10 @@ function compileElement(
       const o = el.options;
       const x = o.x ?? 0;
       const y = o.y ?? 0;
+      if (o.render === "raster") {
+        const bitmap = rasterizeElement(el);
+        return bitmapElement(x, y, bitmap);
+      }
       // TSC QRCODE: x,y,ECC,cellwidth,mode,rotation,"content"
       // ECC (L/M/Q/H) and mode (A/M) are NOT quoted in TSPL.
       const ecc = o.ecc ?? "H";
